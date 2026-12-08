@@ -1,0 +1,44 @@
+name: Build & Deploy FloodLine Desktop App (EXE + JAR)
+on:
+  push:
+    branches: ["main"]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build-windows-app:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Compile Java & Build Runnable JAR
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path out, dist, release-win | Out-Null
+          $files = Get-ChildItem -Path src -Recurse -Filter "*.java" | ForEach-Object { $_.FullName }
+          javac -d out $files
+          jar --create --file dist\FloodLine-Desktop.jar --main-class floodline.ui.FloodLineDesktopApp -C out .
+
+      - name: Package Native Windows App (.exe) with jpackage
+        shell: pwsh
+        run: |
+          jpackage --type app-image --name FloodLine --input dist --main-jar FloodLine-Desktop.jar --main-class floodline.ui.FloodLineDesktopApp --dest release-win --app-version "1.0.${{ github.run_number }}"
+          Compress-Archive -Path "release-win\FloodLine\*" -DestinationPath "FloodLine-Windows-App.zip"
+
+      - name: Deploy Free Lifetime Release on GitHub Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: "v1.0.${{ github.run_number }}"
+          name: "FloodLine Desktop App v1.0.${{ github.run_number }}"
+          body: |
+            Download **FloodLine-Windows-App.zip**, extract it, and double-click **FloodLine.exe** (no Java install required!), or run **FloodLine-Desktop.jar** with `java -jar FloodLine-Desktop.jar`.
+          files: |
+            dist/FloodLine-Desktop.jar
+            FloodLine-Windows-App.zip
